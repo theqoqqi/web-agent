@@ -7,6 +7,12 @@ import type { BridgeConfig } from "./config.js";
 import { handleFileViewerRequest } from "./file-viewer/handler.js";
 import { normalizeClientFrame } from "./message-filter.js";
 import { NdjsonLineDecoder } from "./ndjson-framer.js";
+import {
+    createQuotaService,
+    fetchQuotaFromAgy,
+    handleQuotaRequest,
+    type QuotaService,
+} from "./quota.js";
 
 const ACP_SUBPROTOCOL = "acp.v1";
 
@@ -24,6 +30,7 @@ export interface AcpWsBridge {
 export interface CreateAcpWsBridgeOptions {
     env?: NodeJS.ProcessEnv;
     logger?: BridgeLogger;
+    quotaService?: QuotaService;
 }
 
 export interface KillableProcess {
@@ -80,9 +87,25 @@ export async function createAcpWsBridge(
     const childEnv = options.env ?? process.env;
     const activeCleanups = new Set<() => Promise<void>>();
     let currentSession: BridgeSession | null = null;
+    const quotaService =
+        options.quotaService ??
+        createQuotaService({
+            fetcher: () =>
+                fetchQuotaFromAgy({
+                    command: config.command,
+                    cwd: config.defaultCwd,
+                    env: childEnv,
+                }),
+        });
 
     const httpServer = createServer((req, res) => {
-        void handleFileViewerRequest(req, res, config, logger)
+        void handleQuotaRequest(req, res, quotaService, logger)
+            .then((handledQuota) => {
+                if (handledQuota) {
+                    return true;
+                }
+                return handleFileViewerRequest(req, res, config, logger);
+            })
             .then((handled) => {
                 if (!handled && !res.headersSent) {
                     res.statusCode = 404;

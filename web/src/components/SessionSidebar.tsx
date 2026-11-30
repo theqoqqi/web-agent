@@ -1,6 +1,8 @@
 import { Check, FolderInput, Moon, Pencil, Plus, Sun, Trash2, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import type { QuotaSnapshot } from "../lib/quota";
 import type { StoredSession, ThemeMode } from "../lib/storage";
+import { QuotaPanel } from "./QuotaPanel";
 import styles from "./SessionSidebar.module.css";
 
 export interface SessionSidebarProps {
@@ -10,6 +12,11 @@ export interface SessionSidebarProps {
     canLoadSession: boolean;
     isConnected: boolean;
     theme: ThemeMode;
+    quota: QuotaSnapshot | null;
+    quotaLoading: boolean;
+    quotaError: string | null;
+    activeModelId: string | null;
+    onRefreshQuota: () => void;
     onToggleTheme: () => void;
     onChangeCwd: (cwd: string) => void;
     onNewSession: () => void;
@@ -26,6 +33,11 @@ export function SessionSidebar({
     canLoadSession,
     isConnected,
     theme,
+    quota,
+    quotaLoading,
+    quotaError,
+    activeModelId,
+    onRefreshQuota,
     onToggleTheme,
     onChangeCwd,
     onNewSession,
@@ -255,6 +267,14 @@ export function SessionSidebar({
                     })
                 )}
             </div>
+
+            <QuotaPanel
+                snapshot={quota}
+                isLoading={quotaLoading}
+                error={quotaError}
+                activeModelId={activeModelId}
+                onRefresh={onRefreshQuota}
+            />
 
             <div className={styles.footer}>
                 <button

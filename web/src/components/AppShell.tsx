@@ -2,6 +2,7 @@ import { Menu, RefreshCw, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ConnectionStatus } from "../acp/session-reducer";
 import { useAcpSession } from "../hooks/useAcpSession";
+import { useQuota } from "../hooks/useQuota";
 import { getStoredTheme, setStoredTheme, type ThemeMode } from "../lib/storage";
 import { ChatViewport } from "./ChatViewport";
 import { PermissionModal } from "./PermissionModal";
@@ -37,6 +38,13 @@ export function AppShell() {
         respondPermission,
         loadMoreHistory,
     } = useAcpSession();
+
+    const {
+        snapshot: quotaSnapshot,
+        isLoading: quotaLoading,
+        error: quotaError,
+        refreshQuota,
+    } = useQuota(state.isGenerating);
 
     useEffect(() => {
         document.documentElement.setAttribute("data-theme", theme);
@@ -82,6 +90,11 @@ export function AppShell() {
                         canLoadSession={canLoadSession}
                         isConnected={isConnected}
                         theme={theme}
+                        quota={quotaSnapshot}
+                        quotaLoading={quotaLoading}
+                        quotaError={quotaError}
+                        activeModelId={state.currentModelId}
+                        onRefreshQuota={() => void refreshQuota(true)}
                         onToggleTheme={() =>
                             setTheme((prev) => (prev === "dark" ? "light" : "dark"))
                         }
