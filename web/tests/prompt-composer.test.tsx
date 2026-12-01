@@ -149,4 +149,58 @@ describe("PromptComposer", () => {
         expect(enterNotPrevented).toBe(true);
         expect(onSend).not.toHaveBeenCalled();
     });
+
+    test("во время генерации поле ввода доступно для набора текста, но отправка заблокирована", () => {
+        mockDeviceEnvironment({
+            coarsePointer: false,
+            userAgent:
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0",
+        });
+
+        const onSend = vi.fn();
+        const onCancel = vi.fn();
+
+        const { rerender } = render(
+            <PromptComposer
+                isGenerating={true}
+                canSend={true}
+                availableCommands={[]}
+                onSend={onSend}
+                onCancel={onCancel}
+            />,
+        );
+
+        const textarea = screen.getByLabelText("Текст сообщения");
+        expect(textarea).not.toBeDisabled();
+
+        fireEvent.change(textarea, { target: { value: "Черновик следующего запроса" } });
+        expect(textarea).toHaveValue("Черновик следующего запроса");
+
+        fireEvent.keyDown(textarea, {
+            key: "Enter",
+            shiftKey: false,
+        });
+        expect(onSend).not.toHaveBeenCalled();
+        expect(textarea).toHaveValue("Черновик следующего запроса");
+
+        expect(
+            screen.getByRole("button", { name: "Остановить генерацию" }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole("button", { name: "Отправить сообщение" }),
+        ).not.toBeInTheDocument();
+
+        rerender(
+            <PromptComposer
+                isGenerating={false}
+                canSend={true}
+                availableCommands={[]}
+                onSend={onSend}
+                onCancel={onCancel}
+            />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Отправить сообщение" }));
+        expect(onSend).toHaveBeenCalledWith("Черновик следующего запроса");
+    });
 });

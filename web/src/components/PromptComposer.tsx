@@ -150,7 +150,6 @@ export function PromptComposer({
                                 setActiveCommandIndex(0);
                             }}
                             onKeyDown={handleKeyDown}
-                            disabled={isGenerating}
                         />
                     </div>
 
