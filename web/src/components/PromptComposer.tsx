@@ -70,6 +70,10 @@ export function PromptComposer({
         }
 
         if (event.key === "Enter" && !event.shiftKey) {
+            if (isMobileEnterBehavior()) {
+                return;
+            }
+
             event.preventDefault();
 
             if (showCommandMenu && filteredCommands[activeCommandIndex]) {
@@ -133,6 +137,7 @@ export function PromptComposer({
                             ref={textareaRef}
                             className={styles.input}
                             rows={1}
+                            enterKeyHint={isMobileEnterBehavior() ? "enter" : "send"}
                             placeholder={
                                 canSend
                                     ? "Введите сообщение или / для команд..."
@@ -189,4 +194,25 @@ function getSlashQuery(value: string): string | null {
     }
 
     return value.slice(1);
+}
+
+function isMobileEnterBehavior(): boolean {
+    if (typeof window === "undefined") {
+        return false;
+    }
+
+    if (
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(pointer: coarse)").matches
+    ) {
+        return true;
+    }
+
+    if (typeof navigator === "undefined") {
+        return false;
+    }
+
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(
+        navigator.userAgent,
+    );
 }
