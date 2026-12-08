@@ -2,6 +2,7 @@ import { ShieldAlert } from "lucide-react";
 import type { AcpPermissionResponse } from "../acp/types";
 import type { PendingPermissionItem } from "../acp/session-reducer";
 import { resolveLocationToViewerUrl } from "../lib/file-links";
+import { formatToolCallTitle } from "../lib/tool-calls";
 import styles from "./PermissionModal.module.css";
 
 export interface PermissionModalProps {
@@ -32,7 +33,7 @@ export function PermissionModal({
                 </div>
 
                 <p className={styles.toolTitle}>
-                    {toolCall.title?.trim() || toolCall.kind || toolCall.toolCallId}
+                    {formatToolCallTitle(toolCall)}
                 </p>
 
                 {locations.length > 0 && (

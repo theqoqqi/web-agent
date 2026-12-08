@@ -125,11 +125,13 @@ export type AcpToolCallStatus = "pending" | "in_progress" | "completed" | "faile
 
 export interface AcpToolCall {
     toolCallId: string;
+    name?: string;
     title?: string;
     kind?: string;
     status?: AcpToolCallStatus;
     content?: unknown[];
     locations?: AcpToolLocation[];
+    args?: unknown;
     rawInput?: unknown;
     rawOutput?: unknown;
 }
@@ -182,22 +184,26 @@ export type AcpSessionUpdatePayload =
     | {
           sessionUpdate: "tool_call";
           toolCallId: string;
+          name?: string;
           title?: string;
           kind?: string;
           status?: AcpToolCallStatus;
           content?: unknown[];
           locations?: AcpToolLocation[];
+          args?: unknown;
           rawInput?: unknown;
           rawOutput?: unknown;
       }
     | {
           sessionUpdate: "tool_call_update";
           toolCallId: string;
+          name?: string;
           title?: string;
           kind?: string;
           status?: AcpToolCallStatus;
           content?: unknown[];
           locations?: AcpToolLocation[];
+          args?: unknown;
           rawInput?: unknown;
           rawOutput?: unknown;
       }

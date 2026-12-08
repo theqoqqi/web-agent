@@ -421,4 +421,59 @@ describe("sessionReducer", () => {
         });
         expect(state.isGenerating).toBe(false);
     });
+
+    test("сохраняет name и args при tool_call и обновляет через tool_call_update", () => {
+        let state = createInitialSessionState("/srv");
+
+        state = sessionReducer(state, {
+            type: "SEND_USER_MESSAGE",
+            id: "u-1",
+            text: "Проверь",
+        });
+
+        state = sessionReducer(state, {
+            type: "SESSION_UPDATE",
+            update: {
+                sessionUpdate: "tool_call",
+                toolCallId: "tc-run-1",
+                name: "run_command",
+                kind: "execute",
+                title: "ls -la /srv",
+                status: "in_progress",
+                args: {
+                    CommandLine: "ls -la /srv",
+                    toolSummary: "List /srv files",
+                },
+            },
+        });
+
+        state = sessionReducer(state, {
+            type: "SESSION_UPDATE",
+            update: {
+                sessionUpdate: "tool_call_update",
+                toolCallId: "tc-run-1",
+                status: "completed",
+            },
+        });
+
+        const assistant = state.messages[1];
+        expect(assistant?.blocks[0]).toMatchObject({
+            kind: "steps",
+            items: [
+                {
+                    kind: "tool_call",
+                    toolCall: {
+                        toolCallId: "tc-run-1",
+                        name: "run_command",
+                        kind: "execute",
+                        status: "completed",
+                        args: {
+                            CommandLine: "ls -la /srv",
+                            toolSummary: "List /srv files",
+                        },
+                    },
+                },
+            ],
+        });
+    });
 });

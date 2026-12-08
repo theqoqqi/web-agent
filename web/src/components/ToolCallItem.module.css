@@ -81,7 +81,28 @@
     padding: 4px 0 4px 24px;
 }
 
+.commandBox {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--bg-surface-muted);
+    border: 1px solid var(--border-default);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-main);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 160px;
+    overflow: auto;
+}
+
+.commandBox:not(:last-child) {
+    margin-bottom: 6px;
+}
+
 .detailsBox {
+    margin: 0;
     padding: 8px;
     border-radius: 6px;
     background: var(--bg-surface-muted);

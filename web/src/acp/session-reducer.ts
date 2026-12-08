@@ -654,11 +654,13 @@ function mergeToolCall(
 ): AcpToolCall {
     return {
         toolCallId: incoming.toolCallId,
+        name: incoming.name ?? current?.name,
         title: incoming.title ?? current?.title,
         kind: incoming.kind ?? current?.kind,
         status: incoming.status ?? current?.status,
         content: incoming.content ?? current?.content,
         locations: incoming.locations ?? current?.locations,
+        args: incoming.args ?? current?.args,
         rawInput: incoming.rawInput ?? current?.rawInput,
         rawOutput: incoming.rawOutput ?? current?.rawOutput,
     };

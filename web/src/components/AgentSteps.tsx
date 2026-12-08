@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AgentStepItem } from "../acp/session-reducer";
 import type { AcpToolCall } from "../acp/types";
 import { pluralize } from "../lib/pluralize";
+import { formatToolCallTitle } from "../lib/tool-calls";
 import { Collapsible } from "./Collapsible";
 import { ToolCallItem } from "./ToolCallItem";
 import styles from "./AgentSteps.module.css";
@@ -145,7 +146,7 @@ function getRunningTitle(toolCalls: AcpToolCall[]): string {
         const item = toolCalls[index];
 
         if (item && (item.status === "in_progress" || item.status === "pending")) {
-            return item.title?.trim() || "Выполняю действие...";
+            return formatToolCallTitle(item);
         }
     }
 

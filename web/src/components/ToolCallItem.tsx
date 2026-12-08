@@ -2,6 +2,7 @@ import { Check, Loader, X } from "lucide-react";
 import { useState } from "react";
 import type { AcpToolCall, AcpToolCallStatus } from "../acp/types";
 import { resolveLocationToViewerUrl } from "../lib/file-links";
+import { formatToolCallTitle, getToolCallCommand } from "../lib/tool-calls";
 import { Collapsible } from "./Collapsible";
 import styles from "./ToolCallItem.module.css";
 
@@ -12,8 +13,9 @@ export interface ToolCallItemProps {
 
 export function ToolCallItem({ toolCall, cwd }: ToolCallItemProps) {
     const [isOpen, setIsOpen] = useState(false);
-    const detailsText = formatToolDetails(toolCall);
-    const hasDetails = detailsText.length > 0;
+    const commandText = getToolCallCommand(toolCall);
+    const detailsText = formatToolDetails(toolCall, commandText !== null);
+    const hasDetails = commandText !== null || detailsText.length > 0;
     const status: AcpToolCallStatus = toolCall.status ?? "pending";
     const locations = toolCall.locations ?? [];
 
@@ -53,7 +55,7 @@ export function ToolCallItem({ toolCall, cwd }: ToolCallItemProps) {
             <span className={styles.statusIcon}>{renderStatusIcon(status)}</span>
             <div className={styles.info}>
                 <span className={styles.title}>
-                    {toolCall.title?.trim() || toolCall.kind || toolCall.toolCallId}
+                    {formatToolCallTitle(toolCall)}
                 </span>
                 {!hasDetails && locationsNode}
             </div>
@@ -72,7 +74,12 @@ export function ToolCallItem({ toolCall, cwd }: ToolCallItemProps) {
                 disabled={!hasDetails}
                 showChevron={hasDetails}
             >
-                {hasDetails && <pre className={styles.detailsBox}>{detailsText}</pre>}
+                {commandText !== null && (
+                    <pre className={styles.commandBox}>{`$ ${commandText}`}</pre>
+                )}
+                {detailsText.length > 0 && (
+                    <pre className={styles.detailsBox}>{detailsText}</pre>
+                )}
             </Collapsible>
             {hasDetails && locationsNode && <div className={styles.body}>{locationsNode}</div>}
         </div>
@@ -112,7 +119,7 @@ function formatLocationLabel(filePath: string, line?: number): string {
     return line !== undefined ? `${name}:${line}` : name;
 }
 
-function formatToolDetails(toolCall: AcpToolCall): string {
+function formatToolDetails(toolCall: AcpToolCall, hasCommandPreview: boolean): string {
     const blocks: string[] = [];
 
     if (Array.isArray(toolCall.content)) {
@@ -124,7 +131,7 @@ function formatToolDetails(toolCall: AcpToolCall): string {
         }
     }
 
-    if (blocks.length === 0 && toolCall.rawInput !== undefined) {
+    if (blocks.length === 0 && !hasCommandPreview && toolCall.rawInput !== undefined) {
         blocks.push(stringifyPreview(toolCall.rawInput));
     }
 
