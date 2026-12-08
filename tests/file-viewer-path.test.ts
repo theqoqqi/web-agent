@@ -45,6 +45,13 @@ describe("file-viewer path-utils", () => {
             targetPath: resolve("/tmp/big.log"),
             mode: "head",
         });
+
+        expect(
+            parseFileViewerQuery("/files?path=%2Ftmp%2Ficon.svg&source=1", defaultDir),
+        ).toEqual({
+            targetPath: resolve("/tmp/icon.svg"),
+            mode: "source",
+        });
     });
 
     test("throws when path query parameter is explicitly blank or contains NUL bytes", () => {
@@ -131,6 +138,9 @@ describe("file-viewer path-utils", () => {
     test("builds safe Content-Disposition header for Cyrillic, quotes, and newlines", () => {
         expect(buildContentDisposition('/root/отчёт "2026"\r\n.txt')).toBe(
             "attachment; filename=\"_______2026_.txt\"; filename*=UTF-8''%D0%BE%D1%82%D1%87%D1%91%D1%82%20%222026%22.txt",
+        );
+        expect(buildContentDisposition("/root/image.png", "inline")).toBe(
+            "inline; filename=\"image.png\"; filename*=UTF-8''image.png",
         );
     });
 });

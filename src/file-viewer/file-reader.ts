@@ -1,9 +1,20 @@
 import type { Stats } from "node:fs";
 import { open, readdir, realpath, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import type { FileViewMode } from "./path-utils.js";
 
 const BINARY_PROBE_BYTES = 8192;
+const IMAGE_MIME_TYPES: Record<string, string> = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".bmp": "image/bmp",
+    ".ico": "image/x-icon",
+    ".avif": "image/avif",
+    ".svg": "image/svg+xml",
+};
 
 export interface FileReaderOptions {
     maxFileBytes: number;
@@ -49,6 +60,12 @@ export type FileReadResult =
           size: number;
       }
     | {
+          kind: "image";
+          resolvedPath: string;
+          size: number;
+          mimeType: string;
+      }
+    | {
           kind: "download";
           resolvedPath: string;
           size: number;
@@ -62,6 +79,11 @@ export class FileViewerError extends Error {
         this.name = "FileViewerError";
         this.statusCode = statusCode;
     }
+}
+
+export function getImageMimeType(filePath: string): string | null {
+    const ext = extname(filePath).toLowerCase();
+    return IMAGE_MIME_TYPES[ext] ?? null;
 }
 
 export async function readFileTarget(
@@ -98,6 +120,16 @@ export async function readFileTarget(
 
     if (mode === "head" || mode === "tail") {
         return readSnippetTarget(resolvedPath, stats.size, mode, options.snippetBytes);
+    }
+
+    const imageMimeType = getImageMimeType(resolvedPath);
+    if (imageMimeType && (mode === "view" || mode === "raw")) {
+        return {
+            kind: "image",
+            resolvedPath,
+            size: stats.size,
+            mimeType: imageMimeType,
+        };
     }
 
     if (stats.size > options.maxFileBytes) {

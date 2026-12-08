@@ -51,6 +51,8 @@ describe("file-viewer render-html", () => {
             "",
             "[bad](javascript:alert(1))",
             "[local](file:///root/acp-sandbox/app.ts#L12)",
+            "![shot](./shot.png)",
+            "![evil](javascript:alert(1))",
         ].join("\n");
 
         const html = renderFilePage({
@@ -66,6 +68,8 @@ describe("file-viewer render-html", () => {
         expect(html).toContain("&lt;script&gt;window.pwn = true;&lt;/script&gt;");
         expect(html).not.toContain('href="javascript:alert(1)"');
         expect(html).toContain('href="/files?path=%2Froot%2Facp-sandbox%2Fapp.ts#L12"');
+        expect(html).toContain('src="/files?path=%2Froot%2Facp-sandbox%2Fshot.png&amp;raw=1"');
+        expect(html).not.toContain('src="javascript:alert(1)"');
     });
 
     test("renders directory listing with breadcrumbs and navigation links", () => {
@@ -83,6 +87,12 @@ describe("file-viewer render-html", () => {
                 size: 2048,
             },
             {
+                name: "preview.png",
+                fullPath: "/root/acp-sandbox/preview.png",
+                entryType: "file",
+                size: 512,
+            },
+            {
                 name: "broken-link",
                 fullPath: "/root/acp-sandbox/broken-link",
                 entryType: "broken",
@@ -93,7 +103,42 @@ describe("file-viewer render-html", () => {
         expect(html).toContain('href="/files?path=%2Froot"');
         expect(html).toContain('href="/files?path=%2Froot%2Facp-sandbox%2Fsrc"');
         expect(html).toContain('href="/files?path=%2Froot%2Facp-sandbox%2Findex.ts"');
+        expect(html).toContain("🖼️ preview.png");
         expect(html).toContain("broken-link");
+    });
+
+    test("renders inline image viewer for raster images and adds Source toggle for SVG", () => {
+        const pngHtml = renderFilePage({
+            kind: "image",
+            resolvedPath: "/root/acp-sandbox/logo.png",
+            size: 1234,
+            mimeType: "image/png",
+        });
+
+        expect(pngHtml).toContain('<img class="viewer-image" src="/files?path=%2Froot%2Facp-sandbox%2Flogo.png&amp;raw=1" alt="logo.png" />');
+        expect(pngHtml).toContain('data-action="zoom"');
+        expect(pngHtml).toContain("Image: image/png");
+        expect(pngHtml).toContain('href="/files?path=%2Froot%2Facp-sandbox%2Flogo.png&amp;raw=1"');
+        expect(pngHtml).toContain('href="/files?path=%2Froot%2Facp-sandbox%2Flogo.png&amp;download=1"');
+        expect(pngHtml).not.toContain("&amp;source=1");
+
+        const svgHtml = renderFilePage({
+            kind: "image",
+            resolvedPath: "/root/acp-sandbox/icon.svg",
+            size: 256,
+            mimeType: "image/svg+xml",
+        });
+
+        expect(svgHtml).toContain('href="/files?path=%2Froot%2Facp-sandbox%2Ficon.svg&amp;source=1"');
+
+        const svgSourceHtml = renderFilePage({
+            kind: "text",
+            resolvedPath: "/root/acp-sandbox/icon.svg",
+            size: 256,
+            content: "<svg></svg>",
+        });
+        expect(svgSourceHtml).toContain('href="/files?path=%2Froot%2Facp-sandbox%2Ficon.svg"');
+        expect(svgSourceHtml).toContain("Preview");
     });
 
     test("renders head/tail/download links for oversized files and download link for binary files", () => {

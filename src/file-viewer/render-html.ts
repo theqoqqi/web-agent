@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, extname } from "node:path";
+import { basename, dirname, extname, posix, resolve } from "node:path";
 import hljs from "highlight.js";
 import { Marked, Renderer, type Tokens } from "marked";
-import type { DirectoryEntry, FileReadResult, FileSnippetInfo } from "./file-reader.js";
+import { getImageMimeType, type DirectoryEntry, type FileReadResult, type FileSnippetInfo } from "./file-reader.js";
 import {
     buildBreadcrumbs,
     buildFileViewerUrl,
@@ -281,8 +281,61 @@ a:hover {
     border: 1px solid var(--border);
     padding: 6px 10px;
 }
+.markdown-body img {
+    max-width: 100%;
+    height: auto;
+}
+.image-viewer {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: auto;
+}
+.image-viewer.is-actual-size {
+    justify-content: flex-start;
+    align-items: flex-start;
+}
+.image-frame {
+    display: inline-block;
+    line-height: 0;
+    background-color: #ffffff;
+    background-image:
+        linear-gradient(45deg, #eaeef2 25%, transparent 25%),
+        linear-gradient(-45deg, #eaeef2 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #eaeef2 75%),
+        linear-gradient(-45deg, transparent 75%, #eaeef2 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+.viewer-image {
+    display: block;
+    max-width: 100%;
+    max-height: 78vh;
+    width: auto;
+    height: auto;
+    cursor: zoom-in;
+}
+.image-viewer.is-actual-size .viewer-image {
+    max-width: none;
+    max-height: none;
+    cursor: zoom-out;
+}
+.image-error {
+    color: var(--muted);
+    font-size: 13px;
+    padding: 20px;
+}
 @media (max-width: 640px) {
     .main {
+        padding: 8px;
+    }
+    .image-viewer {
         padding: 8px;
     }
     .topbar {
@@ -428,6 +481,52 @@ const VIEWER_JS = `(function () {
         applyHashSelection(true);
     });
     applyHashSelection(true);
+
+    var imageViewer = document.querySelector(".image-viewer");
+    var viewerImage = document.querySelector(".viewer-image");
+    var zoomBtn = document.querySelector('[data-action="zoom"]');
+    var dimensionsEl = document.getElementById("viewer-image-dimensions");
+
+    function setActualSize(actual) {
+        if (!imageViewer || !zoomBtn) return;
+        imageViewer.classList.toggle("is-actual-size", actual);
+        zoomBtn.setAttribute("aria-pressed", actual ? "true" : "false");
+    }
+
+    function updateImageDimensions() {
+        if (!viewerImage || !dimensionsEl) return;
+        if (viewerImage.naturalWidth > 0 && viewerImage.naturalHeight > 0) {
+            dimensionsEl.textContent = "Dimensions: " + viewerImage.naturalWidth + " × " + viewerImage.naturalHeight + " px";
+            dimensionsEl.hidden = false;
+        }
+    }
+
+    if (imageViewer && viewerImage) {
+        if (zoomBtn) {
+            zoomBtn.addEventListener("click", function () {
+                setActualSize(!imageViewer.classList.contains("is-actual-size"));
+            });
+        }
+        viewerImage.addEventListener("click", function () {
+            setActualSize(!imageViewer.classList.contains("is-actual-size"));
+        });
+        viewerImage.addEventListener("load", updateImageDimensions);
+        viewerImage.addEventListener("error", function () {
+            var frame = viewerImage.parentElement;
+            if (frame) {
+                var msg = document.createElement("div");
+                msg.className = "image-error";
+                msg.textContent = "Failed to display image in browser. Use Download to save the file.";
+                frame.replaceWith(msg);
+            }
+            if (zoomBtn) {
+                zoomBtn.disabled = true;
+            }
+        });
+        if (viewerImage.complete) {
+            updateImageDimensions();
+        }
+    }
 })();
 `;
 
@@ -443,12 +542,16 @@ export function renderFilePage(result: FileReadResult): string {
     if (result.kind === "binary") {
         return renderBinaryPage(result.resolvedPath, result.size);
     }
+    if (result.kind === "image") {
+        return renderImagePage(result.resolvedPath, result.size, result.mimeType);
+    }
     if (result.kind === "download") {
         return renderBinaryPage(result.resolvedPath, result.size);
     }
 
     const fileName = basename(result.resolvedPath);
     const isMarkdown = isMarkdownFile(result.resolvedPath) && !result.snippet;
+    const isImageSource = getImageMimeType(result.resolvedPath) !== null;
     const rawUrl = buildFileViewerUrl(result.resolvedPath, {
         mode: "raw",
     });
@@ -457,6 +560,11 @@ export function renderFilePage(result: FileReadResult): string {
     });
 
     const toolbarButtons = [
+        ...(isImageSource
+            ? [
+                  `<a class="btn" href="${escapeHtml(buildFileViewerUrl(result.resolvedPath))}">Preview</a>`,
+              ]
+            : []),
         ...(isMarkdown
             ? []
             : [
@@ -615,6 +723,47 @@ function renderTooLargePage(filePath: string, size: number, maxFileBytes: number
     });
 }
 
+function renderImagePage(filePath: string, size: number, mimeType: string): string {
+    const fileName = basename(filePath);
+    const rawUrl = buildFileViewerUrl(filePath, {
+        mode: "raw",
+    });
+    const downloadUrl = buildFileViewerUrl(filePath, {
+        mode: "download",
+    });
+
+    const toolbarButtons = [
+        '<button type="button" class="btn" data-action="zoom" aria-pressed="false">100%</button>',
+        ...(mimeType === "image/svg+xml"
+            ? [
+                  `<a class="btn" href="${escapeHtml(buildFileViewerUrl(filePath, { mode: "source" }))}">Source</a>`,
+              ]
+            : []),
+        `<a class="btn" href="${escapeHtml(rawUrl)}">Raw</a>`,
+        `<a class="btn" href="${escapeHtml(downloadUrl)}">Download</a>`,
+    ];
+
+    const bannerHtml = `<div class="meta-banner">
+        <span>Image: ${escapeHtml(mimeType)}</span>
+        <span>Size: ${formatBytes(size)}</span>
+        <span id="viewer-image-dimensions" hidden></span>
+    </div>`;
+
+    const bodyHtml = `<div class="image-viewer">
+        <div class="image-frame">
+            <img class="viewer-image" src="${escapeHtml(rawUrl)}" alt="${escapeHtml(fileName)}" />
+        </div>
+    </div>`;
+
+    return renderLayout({
+        title: fileName,
+        targetPath: filePath,
+        actionsHtml: toolbarButtons.join(""),
+        bannerHtml,
+        bodyHtml,
+    });
+}
+
 function renderBinaryPage(filePath: string, size: number): string {
     const downloadUrl = buildFileViewerUrl(filePath, {
         mode: "download",
@@ -658,7 +807,11 @@ function renderDirectoryEntry(entry: DirectoryEntry): string {
         </div>`;
     }
 
-    const icon = entry.entryType === "directory" ? "📁" : "📄";
+    const icon = entry.entryType === "directory"
+        ? "📁"
+        : getImageMimeType(entry.name) !== null
+          ? "🖼️"
+          : "📄";
     const sizeText = entry.size === null ? "" : formatBytes(entry.size);
     const url = buildFileViewerUrl(entry.fullPath);
 
@@ -714,7 +867,7 @@ function renderMarkdownContainer(content: string, filePath: string): string {
     };
 
     renderer.image = ({ href, title, text }: Tokens.Image): string => {
-        const safeSrc = sanitizeImageHref(href);
+        const safeSrc = sanitizeImageHref(href, baseDir);
         const altAttr = ` alt="${escapeHtml(text)}"`;
         const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
         return `<img src="${escapeHtml(safeSrc)}"${altAttr}${titleAttr} />`;
@@ -784,15 +937,33 @@ function sanitizeMarkdownHref(rawHref: string, baseDir: string): string {
     return buildFileViewerUrl(`${base}/${trimmed.replace(/^\.\//, "")}`);
 }
 
-function sanitizeImageHref(rawHref: string): string {
+function sanitizeImageHref(rawHref: string, baseDir: string): string {
     const trimmed = rawHref.trim();
-    if (/^(https?:|\/|\.?\/)/i.test(trimmed)) {
+    if (trimmed.length === 0) {
+        return "";
+    }
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("/files?") || trimmed.startsWith("/files/")) {
         return trimmed;
     }
     if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(trimmed)) {
         return trimmed;
     }
-    return "";
+    if (/^file:/i.test(trimmed)) {
+        const viewerUrl = convertFileUriToViewerUrl(trimmed, baseDir);
+        if (!viewerUrl) {
+            return "";
+        }
+        return `${viewerUrl.split("#")[0]}&raw=1`;
+    }
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+        return "";
+    }
+    const resolvedTarget = baseDir.startsWith("/")
+        ? posix.resolve(baseDir, trimmed)
+        : resolve(baseDir, trimmed);
+    return buildFileViewerUrl(resolvedTarget, {
+        mode: "raw",
+    });
 }
 
 function renderLayout(params: {

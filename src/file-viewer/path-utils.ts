@@ -1,6 +1,6 @@
 import { posix, resolve } from "node:path";
 
-export type FileViewMode = "view" | "raw" | "download" | "head" | "tail";
+export type FileViewMode = "view" | "raw" | "download" | "head" | "tail" | "source";
 
 export interface FileViewerQuery {
     targetPath: string;
@@ -150,12 +150,15 @@ export function buildBreadcrumbs(targetPath: string): BreadcrumbItem[] {
     ];
 }
 
-export function buildContentDisposition(filePath: string): string {
+export function buildContentDisposition(
+    filePath: string,
+    dispositionType: "attachment" | "inline" = "attachment",
+): string {
     const rawName = filePath.split(/[\\/]/).pop() ?? "file";
     const cleanName = rawName.replace(/[\r\n\0]+/g, "").trim() || "file";
     const asciiFallback = cleanName.replace(/[^A-Za-z0-9._-]/g, "_");
     const encodedUtf8 = encodeRfc5987Value(cleanName);
-    return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
+    return `${dispositionType}; filename="${asciiFallback}"; filename*=UTF-8''${encodedUtf8}`;
 }
 
 function parseViewMode(params: URLSearchParams): FileViewMode {
@@ -170,6 +173,9 @@ function parseViewMode(params: URLSearchParams): FileViewMode {
     }
     if (isTruthyParam(params.get("tail"))) {
         return "tail";
+    }
+    if (isTruthyParam(params.get("source"))) {
+        return "source";
     }
     return "view";
 }

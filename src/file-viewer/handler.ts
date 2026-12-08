@@ -14,6 +14,12 @@ const VIEWER_CSP = [
     "connect-src 'self'",
 ].join("; ");
 
+const IMAGE_RAW_CSP = [
+    "default-src 'none'",
+    "style-src 'unsafe-inline'",
+    "img-src 'self' data:",
+].join("; ");
+
 const ASSETS_PREFIX = "/files/assets/";
 
 export interface HttpLogger {
@@ -60,7 +66,19 @@ export async function handleFileViewerRequest(
         const isHead = req.method === "HEAD";
 
         if (result.kind === "download") {
-            sendFileDownload(res, result.resolvedPath, result.size, isHead, logger);
+            sendFileStream(res, result.resolvedPath, result.size, isHead, logger, {
+                contentType: "application/octet-stream",
+                disposition: "attachment",
+            });
+            return true;
+        }
+
+        if (query.mode === "raw" && result.kind === "image") {
+            sendFileStream(res, result.resolvedPath, result.size, isHead, logger, {
+                contentType: result.mimeType,
+                disposition: "inline",
+                csp: IMAGE_RAW_CSP,
+            });
             return true;
         }
 
@@ -131,20 +149,30 @@ async function handleAssetRequest(
     res.end(req.method === "HEAD" ? undefined : asset.body);
 }
 
-function sendFileDownload(
+function sendFileStream(
     res: ServerResponse,
     filePath: string,
     size: number,
     isHead: boolean,
     logger: HttpLogger,
+    options: {
+        contentType: string;
+        disposition: "attachment" | "inline";
+        csp?: string;
+    },
 ): void {
-    res.writeHead(200, {
-        "Content-Type": "application/octet-stream",
+    const headers: Record<string, string> = {
+        "Content-Type": options.contentType,
         "Content-Length": String(size),
-        "Content-Disposition": buildContentDisposition(filePath),
+        "Content-Disposition": buildContentDisposition(filePath, options.disposition),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-store",
-    });
+    };
+    if (options.csp) {
+        headers["Content-Security-Policy"] = options.csp;
+    }
+
+    res.writeHead(200, headers);
 
     if (isHead) {
         res.end();
@@ -153,7 +181,7 @@ function sendFileDownload(
 
     const stream = createReadStream(filePath);
     stream.on("error", (error) => {
-        logger.error(`[file-viewer] Download stream error: ${error.message}`);
+        logger.error(`[file-viewer] File stream error: ${error.message}`);
         if (!res.headersSent) {
             sendHtml(res, 500, renderErrorPage(500, "Failed to read file"), false);
         } else {

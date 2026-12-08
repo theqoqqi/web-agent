@@ -129,6 +129,77 @@ describe("readFileTarget", () => {
         });
     });
 
+    test("detects image files regardless of maxFileBytes and supports source mode for SVG", async () => {
+        const dir = createTempDir();
+        const pngPath = join(dir, "photo.PNG");
+        const pngBytes = Buffer.from([
+            0x89,
+            0x50,
+            0x4e,
+            0x47,
+            0x0d,
+            0x0a,
+            0x1a,
+            0x0a,
+            0x00,
+            0x00,
+        ]);
+        writeFileSync(pngPath, pngBytes);
+
+        const pngResult = await readFileTarget(pngPath, "view", {
+            maxFileBytes: 2,
+            snippetBytes: 2,
+        });
+        expect(pngResult).toEqual({
+            kind: "image",
+            resolvedPath: pngPath,
+            size: pngBytes.length,
+            mimeType: "image/png",
+        });
+
+        const pngRawResult = await readFileTarget(pngPath, "raw", {
+            maxFileBytes: 2,
+            snippetBytes: 2,
+        });
+        expect(pngRawResult).toEqual(pngResult);
+
+        const pngDownloadResult = await readFileTarget(pngPath, "download", {
+            maxFileBytes: 2,
+            snippetBytes: 2,
+        });
+        expect(pngDownloadResult).toEqual({
+            kind: "download",
+            resolvedPath: pngPath,
+            size: pngBytes.length,
+        });
+
+        const svgPath = join(dir, "icon.svg");
+        const svgContent = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+        writeFileSync(svgPath, svgContent, "utf8");
+
+        const svgImageResult = await readFileTarget(svgPath, "view", {
+            maxFileBytes: 1024,
+            snippetBytes: 256,
+        });
+        expect(svgImageResult).toEqual({
+            kind: "image",
+            resolvedPath: svgPath,
+            size: Buffer.byteLength(svgContent, "utf8"),
+            mimeType: "image/svg+xml",
+        });
+
+        const svgSourceResult = await readFileTarget(svgPath, "source", {
+            maxFileBytes: 1024,
+            snippetBytes: 256,
+        });
+        expect(svgSourceResult).toEqual({
+            kind: "text",
+            resolvedPath: svgPath,
+            size: Buffer.byteLength(svgContent, "utf8"),
+            content: svgContent,
+        });
+    });
+
     test("lists directory entries sorted with directories first and tolerates broken symlinks", async () => {
         const dir = createTempDir();
         mkdirSync(join(dir, "zeta"));

@@ -106,6 +106,80 @@ describe("file-viewer HTTP endpoints inside createAcpWsBridge", () => {
         expect(await downloadResponse.text()).toBe("export const answer = 42;\n");
     });
 
+    test("renders image viewer HTML and streams raw raster and SVG images inline with strict CSP", async () => {
+        const sandboxDir = createSandboxDir();
+        const pngPath = join(sandboxDir, "pixel.png");
+        const pngBytes = Buffer.from([
+            0x89,
+            0x50,
+            0x4e,
+            0x47,
+            0x0d,
+            0x0a,
+            0x1a,
+            0x0a,
+            0x00,
+            0x00,
+            0x00,
+            0x0d,
+            0x49,
+            0x48,
+            0x44,
+            0x52,
+        ]);
+        writeFileSync(pngPath, pngBytes);
+
+        const svgPath = join(sandboxDir, "vector.svg");
+        const svgContent = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+        writeFileSync(svgPath, svgContent, "utf8");
+
+        const bridge = await createAcpWsBridge(createTestConfig(sandboxDir));
+        cleanups.push(() => bridge.close());
+        const baseUrl = `http://127.0.0.1:${bridge.port}`;
+
+        const pngPageRes = await fetch(`${baseUrl}/files?path=${encodeURIComponent(pngPath)}`);
+        expect(pngPageRes.status).toBe(200);
+        expect(pngPageRes.headers.get("content-type")).toContain("text/html");
+        const pngPageHtml = await pngPageRes.text();
+        expect(pngPageHtml).toContain('<img class="viewer-image"');
+        expect(pngPageHtml).toContain(`path=${encodeURIComponent(pngPath)}&amp;raw=1`);
+
+        const pngRawRes = await fetch(`${baseUrl}/files?path=${encodeURIComponent(pngPath)}&raw=1`);
+        expect(pngRawRes.status).toBe(200);
+        expect(pngRawRes.headers.get("content-type")).toBe("image/png");
+        expect(pngRawRes.headers.get("content-disposition")).toContain("inline");
+        expect(pngRawRes.headers.get("x-content-type-options")).toBe("nosniff");
+        const receivedPng = Buffer.from(await pngRawRes.arrayBuffer());
+        expect(receivedPng.equals(pngBytes)).toBe(true);
+
+        const pngHeadRes = await fetch(`${baseUrl}/files?path=${encodeURIComponent(pngPath)}&raw=1`, {
+            method: "HEAD",
+        });
+        expect(pngHeadRes.status).toBe(200);
+        expect(pngHeadRes.headers.get("content-type")).toBe("image/png");
+        expect(pngHeadRes.headers.get("content-length")).toBe(String(pngBytes.length));
+
+        const pngDownloadRes = await fetch(
+            `${baseUrl}/files?path=${encodeURIComponent(pngPath)}&download=1`,
+        );
+        expect(pngDownloadRes.status).toBe(200);
+        expect(pngDownloadRes.headers.get("content-disposition")).toContain("attachment");
+
+        const svgRawRes = await fetch(`${baseUrl}/files?path=${encodeURIComponent(svgPath)}&raw=1`);
+        expect(svgRawRes.status).toBe(200);
+        expect(svgRawRes.headers.get("content-type")).toBe("image/svg+xml");
+        expect(svgRawRes.headers.get("content-security-policy")).toContain("default-src 'none'");
+        expect(svgRawRes.headers.get("content-security-policy")).not.toContain("script-src");
+
+        const svgSourceRes = await fetch(
+            `${baseUrl}/files?path=${encodeURIComponent(svgPath)}&source=1`,
+        );
+        expect(svgSourceRes.status).toBe(200);
+        const svgSourceHtml = await svgSourceRes.text();
+        expect(svgSourceHtml).toContain('id="L1"');
+        expect(svgSourceHtml).toContain("Preview");
+    });
+
     test("serves local viewer CSS/JS assets and returns 404/405 for invalid routes or missing files", async () => {
         const sandboxDir = createSandboxDir();
         const bridge = await createAcpWsBridge(createTestConfig(sandboxDir));
